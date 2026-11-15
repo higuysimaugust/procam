@@ -25,6 +25,7 @@ local replayNoCheckedWarningTimer = 0
 local isRecording = false
 local recordingStatus = ""
 local replayFilesBeforeRecording = {}
+local pendingReplayStarts = nil
 
 local replayStates: { [string]: ReplayState } = {}
 
@@ -83,6 +84,61 @@ local function getNewReplayName(filesBeforeRecording): string?
 		end
 	end
 	return nil
+end
+
+function Replays.cancelPendingStarts()
+	pendingReplayStarts = nil
+end
+
+function Replays.startSelected(delayBetween: number?)
+	pendingReplayStarts = nil
+	local selected = {}
+	for _, entry in ipairs(getLoadedReplays()) do
+		if entry.state.selected then
+			table.insert(selected, entry)
+		end
+	end
+	if #selected == 0 then
+		return
+	end
+
+	for _, entry in ipairs(selected) do
+		entry.replay:setPlaybackTimeSeconds(entry.state.startTime)
+		entry.replay.isPlaying = false
+	end
+
+	local delay = math.max(0, delayBetween or 0)
+	if delay <= 0 or #selected == 1 then
+		for _, entry in ipairs(selected) do
+			entry.replay.isPlaying = true
+		end
+		return
+	end
+
+	selected[1].replay.isPlaying = true
+	pendingReplayStarts = {
+		entries = selected,
+		nextIndex = 2,
+		timeUntilNext = delay,
+		delay = delay,
+	}
+end
+
+function Replays.tickPendingStarts(dt: number)
+	local pending = pendingReplayStarts
+	if not pending then
+		return
+	end
+
+	pending.timeUntilNext -= math.max(0, dt)
+	while pending.timeUntilNext <= 0 and pending.nextIndex <= #pending.entries do
+		pending.entries[pending.nextIndex].replay.isPlaying = true
+		pending.nextIndex += 1
+		pending.timeUntilNext += pending.delay
+	end
+	if pending.nextIndex > #pending.entries then
+		pendingReplayStarts = nil
+	end
 end
 
 function Replays.tick(dt)
@@ -252,6 +308,7 @@ function Replays.onGui()
 	end
 	Gui.sameLine()
 	if Gui.buttonColored(LinearColor.new(1, 0, 0, 1), Icon.Trash .. "  Unload All Replays") then
+		Replays.cancelPendingStarts()
 		Replay.unloadAll()
 		replayStates = {}
 		return

@@ -1,6 +1,11 @@
 --!strict
 
 local Util = {}
+local proximitySortInterval = 10
+local proximitySortTimer = 0
+local proximitySortNeedsRefresh = true
+local proximitySortActive = false
+local proximityRanks: { [string]: number } = {}
 
 function Util.getSessions()
 	-- Used in 912321 scenarios so i added it here
@@ -52,6 +57,107 @@ function Util.getPlayers()
 		end
 	end
 	return players
+end
+
+function Util.sortPlayers(players, sortBy, ownerName, ownerId)
+	local normalizedOwnerName = string.lower(ownerName or "")
+	if sortBy == "Proximity" then
+		if not proximitySortActive then
+			proximitySortActive = true
+			proximitySortTimer = 0
+			proximitySortNeedsRefresh = true
+		end
+	else
+		proximitySortActive = false
+		proximitySortTimer = 0
+		proximitySortNeedsRefresh = true
+	end
+
+	local function getPlayerKey(player): string?
+		if player.id == nil then
+			return nil
+		end
+		return tostring(player.sessionIndex or "") .. ":" .. tostring(player.id)
+	end
+
+	if sortBy == "Proximity" then
+		local function getDistanceSquared(player)
+			local object = player.object or player
+			local position = (object.head and object.head.position)
+				or (object.root and object.root.position)
+				or (object.transform and object.transform.position)
+			if not position then
+				return math.huge
+			end
+			local offset = position - camera.position
+			return offset:dot(offset)
+		end
+
+		if proximitySortNeedsRefresh then
+			table.sort(players, function(firstPlayer, secondPlayer)
+				local firstDistance = getDistanceSquared(firstPlayer)
+				local secondDistance = getDistanceSquared(secondPlayer)
+				if firstDistance ~= secondDistance then
+					return firstDistance < secondDistance
+				end
+				return string.lower(firstPlayer.name or "") < string.lower(secondPlayer.name or "")
+			end)
+
+			proximityRanks = {}
+			for index, player in ipairs(players) do
+				local key = getPlayerKey(player)
+				if key then
+					proximityRanks[key] = index
+				end
+			end
+			proximitySortNeedsRefresh = false
+		end
+
+		local nextRank = 0
+		for _, rank in pairs(proximityRanks) do
+			nextRank = math.max(nextRank, rank)
+		end
+		for _, player in ipairs(players) do
+			local key = getPlayerKey(player)
+			if key and proximityRanks[key] == nil then
+				nextRank += 1
+				proximityRanks[key] = nextRank
+			end
+		end
+	end
+
+	table.sort(players, function(firstPlayer, secondPlayer)
+		local firstIsOwner = (ownerId ~= nil and firstPlayer.id == ownerId)
+			or (normalizedOwnerName ~= "" and string.lower(firstPlayer.name or "") == normalizedOwnerName)
+		local secondIsOwner = (ownerId ~= nil and secondPlayer.id == ownerId)
+			or (normalizedOwnerName ~= "" and string.lower(secondPlayer.name or "") == normalizedOwnerName)
+		if firstIsOwner ~= secondIsOwner then
+			return firstIsOwner
+		end
+
+		if sortBy == "Proximity" then
+			local firstRank = proximityRanks[getPlayerKey(firstPlayer) or ""] or math.huge
+			local secondRank = proximityRanks[getPlayerKey(secondPlayer) or ""] or math.huge
+			if firstRank ~= secondRank then
+				return firstRank < secondRank
+			end
+		end
+
+		return string.lower(firstPlayer.name or "") < string.lower(secondPlayer.name or "")
+	end)
+	return players
+end
+
+function Util.tick(dt: number)
+	if not proximitySortActive then
+		return
+	end
+
+	proximitySortTimer += dt
+	if proximitySortTimer >= proximitySortInterval then
+		proximitySortTimer %= proximitySortInterval
+		proximitySortNeedsRefresh = true
+	end
 end
 
 function Util.saveConfigIfAvailable()

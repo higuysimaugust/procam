@@ -757,10 +757,8 @@ local function updateManualOrbitMode(player, dt)
 	if not player or not player.head then
 		return
 	end
-	if Input.getKey(Input.Key.LeftControl) then
-		local distanceChangeInput = Input.getAnalog(Input.Key.MouseWheelAxis) * -config.orbitMouseWheelSensitivity
-		config.orbitRadius = math.max(10, config.orbitRadius + distanceChangeInput)
-	end
+	local distanceChangeInput = Input.getAnalog(Input.Key.MouseWheelAxis) * -config.orbitMouseWheelSensitivity
+	config.orbitRadius = math.max(10, config.orbitRadius + distanceChangeInput)
 
 	local mouse = Input.getMouseDelta()
 	local adjustedMouseSensitivity = 2 * (camera.fieldOfView - 90) / 90 + config.orbitMouseSensitivity
@@ -1854,6 +1852,7 @@ local function drawHomeTab()
 	Gui.setItemTooltip("Filter by name")
 
 	local players = getPlayers()
+	Util.sortPlayers(players, config.playerlistSortBy, config.ownerName, config.ownerId)
 
 	if #players > 0 then
 		if Gui.beginListBox("Players##Playercam_home") then
@@ -2359,7 +2358,7 @@ local function drawSettingsTab()
 
 	local newOrbitMouseWheelSensitivity =
 		Gui.sliderFloat("Scroll Sensitivity", config.orbitMouseWheelSensitivity, 10, 150)
-	Gui.setItemTooltip("Hold Left Control while scrolling to adjust orbit radius.")
+	Gui.setItemTooltip("Scroll to adjust orbit radius while in Manual Orbit mode.")
 	if newOrbitMouseWheelSensitivity ~= config.orbitMouseWheelSensitivity then
 		config.orbitMouseWheelSensitivity = newOrbitMouseWheelSensitivity
 		changed = true
@@ -2601,8 +2600,7 @@ function Axis.tick(dt)
 	end
 
 	local fovWheelInput = Input.getAnalog(Input.Key.MouseWheelAxis)
-	local adjustingOrbitRadius = manualOrbitMode and Input.getKey(Input.Key.LeftControl)
-	if fovWheelInput ~= 0 and not adjustingOrbitRadius then
+	if fovWheelInput ~= 0 and not manualOrbitMode then
 		config.fov = math.clamp(config.fov - fovWheelInput * 5, 80, 130)
 		if camera then
 			camera.fieldOfView = config.fov

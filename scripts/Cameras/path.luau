@@ -3,6 +3,7 @@
 local Path = {}
 local Inputs = require("../More/inputs")
 local parseKeyStr = Inputs.parseKeyStr
+local ReplayController = nil
 
 config = config or {}
 config.pathPlayKeyEnabled = config.pathPlayKeyEnabled ~= nil and config.pathPlayKeyEnabled or false
@@ -18,6 +19,9 @@ Path.currentTime = 0
 Path.enableSmoothness = config.pathEnableSmoothness ~= nil and config.pathEnableSmoothness or true
 Path.smoothnessFactor = config.pathSmoothnessFactor ~= nil and config.pathSmoothnessFactor or 1
 Path.loopPlayback = config.pathLoopPlayback ~= nil and config.pathLoopPlayback or false
+Path.syncWithReplays = config.pathSyncWithReplays ~= nil and config.pathSyncWithReplays or false
+Path.addReplayDelay = config.pathAddReplayDelay ~= nil and config.pathAddReplayDelay or false
+Path.replayDelaySeconds = config.pathReplayDelaySeconds or 1.0
 Path.defaultDuration = 2.0
 Path.endPadding = 0.25
 Path.cache = {
@@ -311,6 +315,9 @@ local function savePathConfig()
 	config.pathLoopPlayback = Path.loopPlayback
 	config.pathEnableSmoothness = Path.enableSmoothness
 	config.pathSmoothnessFactor = Path.smoothnessFactor
+	config.pathSyncWithReplays = Path.syncWithReplays
+	config.pathAddReplayDelay = Path.addReplayDelay
+	config.pathReplayDelaySeconds = Path.replayDelaySeconds
 	config.pathKeyframes = {}
 	for _, keyframe in ipairs(Path.keyframes) do
 		table.insert(config.pathKeyframes, {
@@ -365,6 +372,20 @@ function Path.getTotalDuration()
 	return Path.getPathDuration()
 end
 
+function Path.setReplayController(replayController)
+	ReplayController = replayController
+end
+
+local function syncSelectedReplays()
+	if ReplayController and ReplayController.cancelPendingStarts then
+		ReplayController.cancelPendingStarts()
+	end
+	if Path.syncWithReplays and ReplayController and ReplayController.startSelected then
+		local delay = Path.addReplayDelay and Path.replayDelaySeconds or 0
+		ReplayController.startSelected(delay)
+	end
+end
+
 function Path.addKeyframe()
 	table.insert(Path.keyframes, {
 		position = Vec3.new(camera.position.x, camera.position.y, camera.position.z),
@@ -381,6 +402,7 @@ function Path.play()
 	if #Path.keyframes == 0 then
 		return
 	end
+	syncSelectedReplays()
 	Path.isPlaying = true
 	Path.canResume = false
 	Path.currentTime = 0
@@ -388,11 +410,17 @@ function Path.play()
 end
 
 function Path.stop()
+	if ReplayController and ReplayController.cancelPendingStarts then
+		ReplayController.cancelPendingStarts()
+	end
 	Path.isPlaying = false
 	Path.canResume = false
 end
 
 function Path.pause()
+	if ReplayController and ReplayController.cancelPendingStarts then
+		ReplayController.cancelPendingStarts()
+	end
 	Path.isPlaying = false
 	Path.canResume = Path.currentTime > 0 and Path.currentTime < Path.getTotalDuration()
 end
@@ -401,6 +429,7 @@ function Path.resume()
 	if Path.currentTime >= Path.getTotalDuration() or Path.getTotalDuration() <= 0 then
 		return
 	end
+	syncSelectedReplays()
 	Path.canResume = false
 	Path.isPlaying = true
 end
@@ -532,6 +561,10 @@ function Path.applyStateAtTime(targetTime)
 end
 
 function Path.tick(dt)
+	if ReplayController and ReplayController.tickPendingStarts then
+		ReplayController.tickPendingStarts(dt)
+	end
+
 	if config.pathPlayKeyEnabled then
 		local playKey = parseKeyStr(config.pathPlayKeyStr)
 		if playKey and Input.getKeyDown(playKey) then
@@ -603,6 +636,36 @@ function Path.onGui(isFreecam)
 		Path.loopPlayback = loopPlayback
 		Path.rebuildSplineCache()
 		savePathConfig()
+	end
+
+	local syncWithReplays = Gui.checkbox("Sync with Replays", Path.syncWithReplays)
+	if syncWithReplays ~= Path.syncWithReplays then
+		Path.stop()
+		Path.syncWithReplays = syncWithReplays
+		savePathConfig()
+	end
+	Gui.setItemTooltip("If enabled, playback will also play all CHECKED replays in the replay tab from their start time")
+
+	if Path.syncWithReplays then
+		local addReplayDelay = Gui.checkbox("Add delay in between", Path.addReplayDelay)
+		if addReplayDelay ~= Path.addReplayDelay then
+			Path.stop()
+			Path.addReplayDelay = addReplayDelay
+			savePathConfig()
+		end
+
+		if Path.addReplayDelay then
+			Gui.sameLine()
+			Gui.setNextItemWidth(160)
+			local replayDelaySeconds = Gui.dragFloat("Delay between replays", Path.replayDelaySeconds, 0.1, 0, 60)
+			if replayDelaySeconds ~= Path.replayDelaySeconds then
+				Path.stop()
+				Path.replayDelaySeconds = replayDelaySeconds
+				savePathConfig()
+			end
+			Gui.sameLine()
+			Gui.textDisabled("(sec)")
+		end
 	end
 
 	local enableSmoothness = Gui.checkbox("Playback Smoothness", Path.enableSmoothness)
