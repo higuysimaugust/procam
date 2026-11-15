@@ -26,6 +26,7 @@ local Models = require("scripts/Draw/models")
 local Axis = require("scripts/Cameras/axis")
 local Replays = require("scripts/Cameras/replays")
 local Path = require("scripts/Cameras/path")
+Path.setReplayController(Replays)
 local parseKeyStr = Inputs.parseKeyStr
 local drawKeybindCombo = Inputs.drawKeybindCombo
 
@@ -143,6 +144,8 @@ local enableDisconnectKey = config.enableDisconnectKey ~= nil and config.enableD
 local disconnectKeyStr = config.disconnectKeyStr or "R"
 local ownerName = config.ownerName or "Playername"
 config.ownerName = ownerName
+local playerlistSortBy = config.playerlistSortBy == "Proximity" and "Proximity" or "A to Z"
+config.playerlistSortBy = playerlistSortBy
 
 local joinServerFleets = {
 	{ name = "Matchmaking", fleet = "Matchmaking" },
@@ -891,6 +894,14 @@ function onGui()
 		if Axis.isEnabled then
 			Gui.endDisabled()
 		end
+		if newSmoothing ~= Inputs.smoothing then
+			Inputs.smoothing = newSmoothing
+			config.smoothing = newSmoothing
+			Util.setSmoothing(Inputs.smoothing, Inputs)
+			if saveConfig then
+				saveConfig()
+			end
+		end
 		if homePageStyle == "Default" then
 			if Axis.isEnabled then
 				Gui.beginDisabled()
@@ -994,14 +1005,6 @@ function onGui()
 		local newLookSmoothness = Gui.sliderFloat("Smoothness", Inputs.lookSmoothness, 0, 1)
 		if not Inputs.smoothing then
 			Gui.endDisabled()
-		end
-		if newSmoothing ~= Inputs.smoothing then
-			Inputs.smoothing = newSmoothing
-			config.smoothing = newSmoothing
-			Util.setSmoothing(Inputs.smoothing, Inputs)
-			if saveConfig then
-				saveConfig()
-			end
 		end
 		if newLookSmoothness ~= Inputs.lookSmoothness then
 			Inputs.lookSmoothness = newLookSmoothness
@@ -1319,7 +1322,9 @@ function onGui()
 	end
 
 	if Gui.beginTabItem(getTabTitle(Icon.Cog, "Settings")) then
-		if Gui.collapsingHeader("Controls") then
+		Gui.beginTabBar("SettingsTabs")
+		if Gui.beginTabItem(Icon.Gamepad .. "  Controls") then
+			Gui.separatorText("Controls")
 			if Gui.beginTable("ControlsTable", 3) then
 				Gui.tableSetupColumn("Action", 0, 0.4)
 				Gui.tableSetupColumn("Keyboard & Mouse", 0, 0.3)
@@ -1351,7 +1356,6 @@ function onGui()
 
 				Gui.endTable()
 			end
-		end
 
 		Gui.separatorText("Keybinds")
 		Gui.textDisabled("Select a keyboard, mouse, or controller keybind.")
@@ -1619,7 +1623,32 @@ function onGui()
 		end
 
 		Gui.newLine()
+		local newAutoFocusKeybindEnabled = Gui.checkbox("Auto-focus keybind", autoFocusKeybindEnabled)
+		if newAutoFocusKeybindEnabled ~= autoFocusKeybindEnabled then
+			autoFocusKeybindEnabled = newAutoFocusKeybindEnabled
+			config.autoFocusKeybindEnabled = autoFocusKeybindEnabled
+			Inputs.autoFocusKeyKB = autoFocusKeybindEnabled and Input.Key.MiddleMouseButton or nil
+			Inputs.autoFocusKeyGP = autoFocusKeybindEnabled and Input.Gamepad.RightThumbstick or nil
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("If enabled, pressing Middle Mouse Button or Right Thumbstick auto-focuses (Depth of Field)")
 
+		local newBarrelRollEnabled = Gui.checkbox("Arrow-key barrel rolls", barrelRollEnabled)
+		if newBarrelRollEnabled ~= barrelRollEnabled then
+			barrelRollEnabled = newBarrelRollEnabled
+			config.barrelRollEnabled = barrelRollEnabled
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("If enabled, pressing Arrow Left or Arrow Right will do a barrel roll")
+
+		Gui.endTabItem()
+		end
+
+		if Gui.beginTabItem(Icon.Brush .. "  Customization") then
 		Gui.separatorText("Customization")
 
 		local newShowModelsTab = Gui.checkbox("Show Draw tab", showModelsTab)
@@ -1631,19 +1660,19 @@ function onGui()
 			end
 		end
 
-		local newShowReplayTab = Gui.checkbox("Show Replay tab", showReplayTab)
-		if newShowReplayTab ~= showReplayTab then
-			showReplayTab = newShowReplayTab
-			config.showReplayTab = showReplayTab
+		local newShowPathTab = Gui.checkbox("Show Path tab", showPathTab)
+		if newShowPathTab ~= showPathTab then
+			showPathTab = newShowPathTab
+			config.showPathTab = showPathTab
 			if saveConfig then
 				saveConfig()
 			end
 		end
 
-		local newShowPathTab = Gui.checkbox("Show Path tab", showPathTab)
-		if newShowPathTab ~= showPathTab then
-			showPathTab = newShowPathTab
-			config.showPathTab = showPathTab
+		local newShowReplayTab = Gui.checkbox("Show Replays tab", showReplayTab)
+		if newShowReplayTab ~= showReplayTab then
+			showReplayTab = newShowReplayTab
+			config.showReplayTab = showReplayTab
 			if saveConfig then
 				saveConfig()
 			end
@@ -1722,8 +1751,78 @@ function onGui()
 
 		Gui.setItemTooltip("Instantly sets you as Owner + Following in Playercam. Also shows your name first in player lists.")
 
-		Gui.newLine()
+		if Gui.beginCombo("Playerlist sort by", playerlistSortBy) then
+			for _, sortOption in ipairs({ "A to Z", "Proximity" }) do
+				if Gui.selectable(sortOption, playerlistSortBy == sortOption) then
+					playerlistSortBy = sortOption
+					config.playerlistSortBy = playerlistSortBy
+					if saveConfig then
+						saveConfig()
+					end
+				end
+			end
+			Gui.endCombo()
+		end
+		Gui.setItemTooltip("Sort players after the owner by name or distance from the camera")
 
+		Gui.newLine()
+		Gui.separatorText("Other")
+		local newCollisionEnabled = Gui.checkbox("Enable Collisions", collisionEnabled)
+		if newCollisionEnabled ~= collisionEnabled then
+			collisionEnabled = newCollisionEnabled
+			config.collisionEnabled = collisionEnabled
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("Fun setting to mess around with collisions")
+
+		local newScraprunSpinners = Gui.checkbox("Scraprun spinners", Inputs.playScraprunSpinners)
+		if newScraprunSpinners ~= Inputs.playScraprunSpinners then
+			Inputs.playScraprunSpinners = newScraprunSpinners
+			config.playScraprunSpinners = newScraprunSpinners
+			spectatorDebug.scrapRunSpinners = Inputs.playScraprunSpinners
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("Scraprun spinners go brr")
+
+		Gui.newLine()
+		Gui.separatorText("Debug")
+
+		local newShowAxisDebug = Gui.checkbox("Show Playercam debug tab", config.showAxisDebug)
+		if newShowAxisDebug ~= config.showAxisDebug then
+			config.showAxisDebug = newShowAxisDebug
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("Adds Debug tab in Playercam")
+
+		local newShowLocationWriter = Gui.checkbox("Show Location Writer##debugShowLocationWriter", showLocationWriter)
+		if newShowLocationWriter ~= showLocationWriter then
+			showLocationWriter = newShowLocationWriter
+			config.showLocationWriter = showLocationWriter
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("Debug tool for me to add locations")
+
+		local newShowServerJoiner = Gui.checkbox("Show Server Joiner", showServerJoiner)
+		if newShowServerJoiner ~= showServerJoiner then
+			showServerJoiner = newShowServerJoiner
+			config.showServerJoiner = showServerJoiner
+			if saveConfig then
+				saveConfig()
+			end
+		end
+
+		Gui.endTabItem()
+		end
+
+		if Gui.beginTabItem(Icon.Circle .. "  Ball") then
 		Gui.separatorText("Ball")
 
 		local newBallFollowDistance = Gui.sliderFloat("Ball follow distance", ballFollowDistance, 50, 2000)
@@ -1869,85 +1968,9 @@ function onGui()
 			end
 		end
 
-		Gui.newLine()
-
-		Gui.separatorText("Debug")
-		local newAutoFocusKeybindEnabled = Gui.checkbox("Auto-focus keybind", autoFocusKeybindEnabled)
-		if newAutoFocusKeybindEnabled ~= autoFocusKeybindEnabled then
-			autoFocusKeybindEnabled = newAutoFocusKeybindEnabled
-			config.autoFocusKeybindEnabled = autoFocusKeybindEnabled
-			Inputs.autoFocusKeyKB = autoFocusKeybindEnabled and Input.Key.MiddleMouseButton or nil
-			Inputs.autoFocusKeyGP = autoFocusKeybindEnabled and Input.Gamepad.RightThumbstick or nil
-			if saveConfig then
-				saveConfig()
-			end
+		Gui.endTabItem()
 		end
-
-		Gui.setItemTooltip("If enabled, pressing Middle Mouse Button or Right Thumbstick auto-focuses (Depth of Field)")
-
-		local newCollisionEnabled = Gui.checkbox("Enable Collisions", collisionEnabled)
-		if newCollisionEnabled ~= collisionEnabled then
-			collisionEnabled = newCollisionEnabled
-			config.collisionEnabled = collisionEnabled
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		Gui.setItemTooltip("Fun setting to mess around with collisions")
-
-		local newBarrelRollEnabled = Gui.checkbox("Arrow-key barrel rolls", barrelRollEnabled)
-		if newBarrelRollEnabled ~= barrelRollEnabled then
-			barrelRollEnabled = newBarrelRollEnabled
-			config.barrelRollEnabled = barrelRollEnabled
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		Gui.setItemTooltip("If enabled, pressing Arrow Left or Arrow Right will do a barrel roll")
-
-		local newShowAxisDebug = Gui.checkbox("Show Playercam debug tab", config.showAxisDebug)
-		if newShowAxisDebug ~= config.showAxisDebug then
-			config.showAxisDebug = newShowAxisDebug
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		Gui.setItemTooltip("Adds Debug tab in Playercam")
-
-		local newShowLocationWriter = Gui.checkbox("Show Location Writer##debugShowLocationWriter", showLocationWriter)
-		if newShowLocationWriter ~= showLocationWriter then
-			showLocationWriter = newShowLocationWriter
-			config.showLocationWriter = showLocationWriter
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		Gui.setItemTooltip("Debug tool for me to add locations")
-
-		local newShowServerJoiner = Gui.checkbox("Show Server Joiner", showServerJoiner)
-		if newShowServerJoiner ~= showServerJoiner then
-			showServerJoiner = newShowServerJoiner
-			config.showServerJoiner = showServerJoiner
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		local newScraprunSpinners = Gui.checkbox("Scraprun spinners", Inputs.playScraprunSpinners)
-		if newScraprunSpinners ~= Inputs.playScraprunSpinners then
-			Inputs.playScraprunSpinners = newScraprunSpinners
-			config.playScraprunSpinners = newScraprunSpinners
-			spectatorDebug.scrapRunSpinners = Inputs.playScraprunSpinners
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
-		Gui.setItemTooltip("Scraprun spinners go brr")
+		Gui.endTabBar()
 
 		Gui.endTabItem()
 	end
@@ -1974,12 +1997,7 @@ function onGui()
 			end
 		end
 
-		local ownerNameLower = string.lower(ownerName)
-		table.sort(players, function(firstPlayer, secondPlayer)
-			local firstIsOwner = ownerNameLower ~= "" and string.lower(firstPlayer.name) == ownerNameLower
-			local secondIsOwner = ownerNameLower ~= "" and string.lower(secondPlayer.name) == ownerNameLower
-			return firstIsOwner and not secondIsOwner
-		end)
+		Util.sortPlayers(players, playerlistSortBy, ownerName, config.ownerId)
 
 		local gameData = getGameData()
 		local spectatorList = (gameData and gameData.spectators) and gameData.spectators or {}
@@ -2274,6 +2292,7 @@ function onGui()
 end
 
 function tick(dt)
+	Util.tick(dt)
 	ballFollowCooldownTimer = math.max(0, ballFollowCooldownTimer - dt)
 	Path.tick(dt)
 	if Path.isPlaybackActive() then
@@ -2657,9 +2676,11 @@ function tick(dt)
 
 	local movement = input * moveSpeed * dt
 	if collisionEnabled and movement:length() > 0.01 then
-		local hit = camera:castRay(
+	-- yo w witherr now we have castsphere instead of castray which was super ugly
+		local hit = camera:castSphere(
 			camera.position,
-			camera.position + movement:getSafeNormal() * (movement:length() + collisionRadius)
+			camera.position + movement,
+			collisionRadius
 		)
 		if hit.successful then
 			movement -= hit.normal * movement:dot(hit.normal)
