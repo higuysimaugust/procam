@@ -1,5 +1,5 @@
 # august.procam
-Procam is a giant script combining Freecam, Handcam (Gopro/Driftvision), drawing models/images/GIFs/texts/lights, adding 50+ new features, several bug fixes, improvements, and WAY more!
+Procam is a giant script combining Freecam, Playercam (Gopro/Driftvision), drawing models/images/GIFs/texts/lights, adding 50+ new features, several bug fixes, improvements, and WAY more!
 
 It is *the* script to use all the time. Everything is perfected for any use-case!
 
