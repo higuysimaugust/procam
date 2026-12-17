@@ -370,7 +370,8 @@ local spectatorSearchText = ""
 local spectatorList = {}
 local debugLocationName = "New Location"
 local showLocationWriter = config.showLocationWriter or false
-local autoFocusKeybindEnabled = config.autoFocusKeybindEnabled == true
+local autoFocusKeybindEnabled = config.autoFocusKeybindEnabled ~= false
+config.autoFocusKeybindEnabled = autoFocusKeybindEnabled
 Inputs.autoFocusKeyKB = autoFocusKeybindEnabled and Input.Key.MiddleMouseButton or nil
 Inputs.autoFocusKeyGP = autoFocusKeybindEnabled and Input.Gamepad.RightThumbstick or nil
 
@@ -1633,7 +1634,7 @@ function onGui()
 				saveConfig()
 			end
 		end
-		Gui.setItemTooltip("If enabled, pressing Middle Mouse Button or Right Thumbstick auto-focuses (Depth of Field)")
+		Gui.setItemTooltip("Press Middle Mouse Button or Right Thumbstick to auto-focus (Depth of Field)")
 
 		local newBarrelRollEnabled = Gui.checkbox("Arrow-key barrel rolls", barrelRollEnabled)
 		if newBarrelRollEnabled ~= barrelRollEnabled then
@@ -2391,7 +2392,10 @@ function tick(dt)
 
 	Models.tick(dt)
 	drawZDriftBallOutline()
-	if autoFocusKeybindEnabled and (Input.getKey(Inputs.autoFocusKeyKB) or Input.getKey(Inputs.autoFocusKeyGP)) then
+	Path.drawPreview()
+	if autoFocusKeybindEnabled
+		and (Input.getKey(Inputs.autoFocusKeyKB) or Input.getKey(Inputs.autoFocusKeyGP))
+	then
 		Util.autoFocusCenter()
 	end
 	timer = timer + dt
@@ -2461,6 +2465,8 @@ function tick(dt)
 		camera:setEmote(nextId)
 		lastEmoteCycleTime = timer
 	end
+
+	Axis.checkOwnerAutoEnable()
 
 	if Axis.isEnabled then
 		Axis.tick(dt)
