@@ -80,6 +80,7 @@ local lightTabOpen = false
 local lightIndex = 1
 local lightPlayerSearchText = ""
 local selectedPlayerLightId: number? = nil
+local selectedAllPlayerLights = false
 
 local pendingSpawnModelFile: string? = nil
 local pendingSpawnModelDelay: number = 0
@@ -608,6 +609,7 @@ local function spawnLight(lightType: string)
 end
 
 local playerLightPresetOffsets = {
+	Head = Vec3.zeroVector,
 	Key = Vec3.new(46, 48, 0),
 	Back = Vec3.new(-130, -50, -50),
 	Side = Vec3.new(150, 100, 0),
@@ -638,6 +640,13 @@ local function spawnPlayerLight(playerId: number, presetType: string?, positionO
 	end
 end
 
+local function spawnPlayerLights(playersToSpawn: { any }, presetType: string?, positionOffset: Vec3?)
+	for _, player in ipairs(playersToSpawn) do
+		spawnPlayerLight(player.id, presetType, positionOffset)
+	end
+	status = "Spawned " .. #playersToSpawn .. " player lights"
+end
+
 local function updateLightObjects()
 	-- player lights lag toward the player soi it doesnt eat up 912390123 tick
 	for i, entry in ipairs(lights) do
@@ -647,7 +656,11 @@ local function updateLightObjects()
 
 				if targetPlayer and targetPlayer.root and targetPlayer.root.position then
 					local basePosition = targetPlayer.root.position
-					if entry.presetType == "Key" and targetPlayer.head and targetPlayer.head.position then
+					if
+						(entry.presetType == "Head" or entry.presetType == "Key")
+						and targetPlayer.head
+						and targetPlayer.head.position
+					then
 						basePosition = targetPlayer.head.position
 					end
 					local rootRotation = targetPlayer.root.rotation or Quat.identity
@@ -675,21 +688,8 @@ local function destroyLight(index: number)
 end
 
 local function getPlayersList()
-	local players = {}
-	for _, player in ipairs(Util.getPlayers()) do
-		table.insert(players, { id = player.id, name = player.name })
-	end
-
-	local ownerName = string.lower(config.ownerName or "")
-	table.sort(players, function(firstPlayer, secondPlayer)
-		local firstIsOwner = (config.ownerId ~= nil and firstPlayer.id == config.ownerId)
-			or (ownerName ~= "" and string.lower(firstPlayer.name) == ownerName)
-		local secondIsOwner = (config.ownerId ~= nil and secondPlayer.id == config.ownerId)
-			or (ownerName ~= "" and string.lower(secondPlayer.name) == ownerName)
-		return firstIsOwner and not secondIsOwner
-	end)
-
-	return players
+	local players = Util.getPlayers()
+	return Util.sortPlayers(players, config.playerlistSortBy, config.ownerName, config.ownerId)
 end
 
 local function onLightsGui()
@@ -716,13 +716,24 @@ local function onLightsGui()
 	local searchText = string.lower(lightPlayerSearchText)
 	local players = getPlayersList() or {}
 	if #players == 0 then
+		selectedAllPlayerLights = false
+		selectedPlayerLightId = nil
 		Gui.textDisabled("No players available")
 	else
 		if Gui.beginListBox("##PlayerListForLight") then
-			for _, p in ipairs(players) do
+			local allPlayersLabel = "All " .. tostring(#players) .. " players"
+			if searchText == "" or string.find(string.lower(allPlayersLabel), searchText, 1, true) then
+				if Gui.selectable(allPlayersLabel .. "##LightAllPlayers", selectedAllPlayerLights) then
+					selectedAllPlayerLights = true
+					selectedPlayerLightId = nil
+				end
+			end
+
+			for playerIndex, p in ipairs(players) do
 				if searchText == "" or string.find(string.lower(p.name), searchText, 1, true) then
-					Gui.pushId("player_light_" .. tostring(p.id))
-					if Gui.selectable(p.name, selectedPlayerLightId == p.id) then
+					Gui.pushId("player_light_" .. tostring(playerIndex) .. "_" .. tostring(p.id))
+					if Gui.selectable(p.name .. "##" .. tostring(playerIndex), selectedPlayerLightId == p.id) then
+						selectedAllPlayerLights = false
 						selectedPlayerLightId = p.id
 					end
 					Gui.popId()
@@ -739,29 +750,54 @@ local function onLightsGui()
 			break
 		end
 	end
-	if not selectedPlayer then
+	if not selectedPlayer and not selectedAllPlayerLights then
 		selectedPlayerLightId = nil
 	end
 
-	if not selectedPlayer then
+	local selectionActive = selectedAllPlayerLights or selectedPlayer ~= nil
+	if not selectionActive then
 		Gui.beginDisabled()
 	end
-	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Custom") and selectedPlayer then
-		spawnPlayerLight(selectedPlayer.id)
+	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Custom") and selectionActive then
+		if selectedAllPlayerLights then
+			spawnPlayerLights(players)
+		elseif selectedPlayer then
+			spawnPlayerLights({ selectedPlayer })
+		end
 	end
 	Gui.sameLine()
-	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Key") and selectedPlayer then
-		spawnPlayerLight(selectedPlayer.id, "Key", playerLightPresetOffsets.Key)
+	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Head") and selectionActive then
+		if selectedAllPlayerLights then
+			spawnPlayerLights(players, "Head", playerLightPresetOffsets.Head)
+		elseif selectedPlayer then
+			spawnPlayerLights({ selectedPlayer }, "Head", playerLightPresetOffsets.Head)
+		end
 	end
 	Gui.sameLine()
-	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Back") and selectedPlayer then
-		spawnPlayerLight(selectedPlayer.id, "Back", playerLightPresetOffsets.Back)
+	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Key") and selectionActive then
+		if selectedAllPlayerLights then
+			spawnPlayerLights(players, "Key", playerLightPresetOffsets.Key)
+		elseif selectedPlayer then
+			spawnPlayerLights({ selectedPlayer }, "Key", playerLightPresetOffsets.Key)
+		end
 	end
 	Gui.sameLine()
-	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Side") and selectedPlayer then
-		spawnPlayerLight(selectedPlayer.id, "Side", playerLightPresetOffsets.Side)
+	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Back") and selectionActive then
+		if selectedAllPlayerLights then
+			spawnPlayerLights(players, "Back", playerLightPresetOffsets.Back)
+		elseif selectedPlayer then
+			spawnPlayerLights({ selectedPlayer }, "Back", playerLightPresetOffsets.Back)
+		end
 	end
-	if not selectedPlayer then
+	Gui.sameLine()
+	if Gui.buttonColored(LinearColor.new(1, 1, 1, 0.1), Icon.Plus .. "  Side") and selectionActive then
+		if selectedAllPlayerLights then
+			spawnPlayerLights(players, "Side", playerLightPresetOffsets.Side)
+		elseif selectedPlayer then
+			spawnPlayerLights({ selectedPlayer }, "Side", playerLightPresetOffsets.Side)
+		end
+	end
+	if not selectionActive then
 		Gui.endDisabled()
 	end
 
