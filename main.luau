@@ -6,7 +6,6 @@
 -- Here are the paths:
 -- main.luau - main script, contains loop, most of the GUI
 -- /scripts/Cameras/axis.luau - playercam
--- /scripts/Cameras/path.luau - path/keyframe functionality
 -- /scripts/Cameras/replays.luau - bulk replay thingie tool
 
 -- /scripts/Draw/gltf.luau - taken from modelviewer gltf decoding logic
@@ -25,8 +24,6 @@ local Emotes = require("scripts/More/emotes")
 local Models = require("scripts/Draw/models")
 local Axis = require("scripts/Cameras/axis")
 local Replays = require("scripts/Cameras/replays")
-local Path = require("scripts/Cameras/path")
-Path.setReplayController(Replays)
 local parseKeyStr = Inputs.parseKeyStr
 local drawKeybindCombo = Inputs.drawKeybindCombo
 
@@ -60,10 +57,6 @@ end
 local showReplayTab = config.showReplayTab
 if showReplayTab == nil then
 	showReplayTab = true
-end
-local showPathTab = config.showPathTab
-if showPathTab == nil then
-	showPathTab = true
 end
 local homePageStyle = config.homePageStyle == "Compact" and "Compact" or "Default"
 config.showAxisDebug = config.showAxisDebug ~= nil and config.showAxisDebug or false
@@ -173,6 +166,10 @@ local joinServerNumber = math.clamp(
 )
 local showServerJoiner = config.showServerJoiner ~= false
 local joinServerStatusMessage = ""
+local autoPlayerLights = config.autoPlayerLights == true
+local autoPlayerLightKey = config.autoPlayerLightKey ~= false
+local autoPlayerLightBack = config.autoPlayerLightBack ~= false
+local autoPlayerLightSide = config.autoPlayerLightSide ~= false
 
 local emoteLabels = {
 	[0] = { "None" },
@@ -753,9 +750,7 @@ end
 
 function onGui()
 	local activeCam = "Procam"
-	if Path.isPlaybackActive() then
-		activeCam = "Path"
-	elseif Axis.isEnabled then
+	if Axis.isEnabled then
 		activeCam = "Playercam"
 	elseif ballFollowMode then
 		activeCam = "Ball"
@@ -822,7 +817,7 @@ function onGui()
 				ballFollowCooldownTimer = ballFollowCooldownDuration
 			end
 		elseif nearestBall then
-			local cannotFollowBall = Axis.isEnabled or Path.isPlaybackActive()
+			local cannotFollowBall = Axis.isEnabled
 			if cannotFollowBall then
 				Gui.beginDisabled()
 			end
@@ -1397,7 +1392,7 @@ function onGui()
 				saveConfig()
 			end
 		end
-		Gui.setItemTooltip("Aligns the camera to gravity using a keybind. Disable it to use Spacebar for Path/Replay/etc.")
+		Gui.setItemTooltip("Aligns the camera to gravity using a keybind. Disable it to use Spacebar for Replay.")
 		Gui.sameLine()
 		if not enableAlignToGravityKey then
 			Gui.beginDisabled()
@@ -1661,15 +1656,6 @@ function onGui()
 			end
 		end
 
-		local newShowPathTab = Gui.checkbox("Show Path tab", showPathTab)
-		if newShowPathTab ~= showPathTab then
-			showPathTab = newShowPathTab
-			config.showPathTab = showPathTab
-			if saveConfig then
-				saveConfig()
-			end
-		end
-
 		local newShowReplayTab = Gui.checkbox("Show Replays tab", showReplayTab)
 		if newShowReplayTab ~= showReplayTab then
 			showReplayTab = newShowReplayTab
@@ -1817,6 +1803,47 @@ function onGui()
 			config.showServerJoiner = showServerJoiner
 			if saveConfig then
 				saveConfig()
+			end
+		end
+
+		local newAutoPlayerLights = Gui.checkbox("Auto player lights", autoPlayerLights)
+		if newAutoPlayerLights ~= autoPlayerLights then
+			autoPlayerLights = newAutoPlayerLights
+			config.autoPlayerLights = autoPlayerLights
+			if saveConfig then
+				saveConfig()
+			end
+		end
+		Gui.setItemTooltip("Automatically add selected player lights when joining a server")
+
+		if autoPlayerLights then
+			Gui.textDisabled("This can significantly impact performance!! It renders lights for EVERYONE in the server!")
+
+			local newAutoPlayerLightKey = Gui.checkbox("Key light##autoPlayerLightKey", autoPlayerLightKey)
+			if newAutoPlayerLightKey ~= autoPlayerLightKey then
+				autoPlayerLightKey = newAutoPlayerLightKey
+				config.autoPlayerLightKey = autoPlayerLightKey
+				if saveConfig then
+					saveConfig()
+				end
+			end
+
+			local newAutoPlayerLightBack = Gui.checkbox("Back light##autoPlayerLightBack", autoPlayerLightBack)
+			if newAutoPlayerLightBack ~= autoPlayerLightBack then
+				autoPlayerLightBack = newAutoPlayerLightBack
+				config.autoPlayerLightBack = autoPlayerLightBack
+				if saveConfig then
+					saveConfig()
+				end
+			end
+
+			local newAutoPlayerLightSide = Gui.checkbox("Side light##autoPlayerLightSide", autoPlayerLightSide)
+			if newAutoPlayerLightSide ~= autoPlayerLightSide then
+				autoPlayerLightSide = newAutoPlayerLightSide
+				config.autoPlayerLightSide = autoPlayerLightSide
+				if saveConfig then
+					saveConfig()
+				end
 			end
 		end
 
@@ -2252,11 +2279,6 @@ function onGui()
 		Gui.endTabItem()
 	end
 
-	if showPathTab and Gui.beginTabItem(getTabTitle(Icon.Route or Icon.MapPin or "", "Path")) then
-		Path.onGui(not Axis.isEnabled)
-		Gui.endTabItem()
-	end
-
 	if showReplayTab and Gui.beginTabItem(getTabTitle(Icon.Play, "Replays")) then
 		Replays.onGui()
 		Gui.endTabItem()
@@ -2295,23 +2317,6 @@ end
 function tick(dt)
 	Util.tick(dt)
 	ballFollowCooldownTimer = math.max(0, ballFollowCooldownTimer - dt)
-	Path.tick(dt)
-	if Path.isPlaybackActive() then
-		-- path has priority boii
-		ballFollowMode = false
-		ballFollowLastPosition = nil
-		return
-	end
-
-	if Path.consumeCameraOverride() then
-		ballFollowMode = false
-		ballFollowLastPosition = nil
-		local pathRotation = Quat.fromEuler(Inputs.rotEuler.x, Inputs.rotEuler.y, Inputs.rotEuler.z)
-		gravityChaser = camera.rotation * pathRotation:inverse()
-		gravityTarget = gravityChaser
-		Inputs.lookInputTarget = Vec3.zeroVector
-		return
-	end
 
 	if enablePlayercamKey then
 		local keyEnum = parseKeyStr(PlayercamKeyStr)
@@ -2392,7 +2397,6 @@ function tick(dt)
 
 	Models.tick(dt)
 	drawZDriftBallOutline()
-	Path.drawPreview()
 	if autoFocusKeybindEnabled
 		and (Input.getKey(Inputs.autoFocusKeyKB) or Input.getKey(Inputs.autoFocusKeyGP))
 	then
