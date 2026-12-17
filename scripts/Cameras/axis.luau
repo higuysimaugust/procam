@@ -19,6 +19,9 @@ end
 config.nameTagType = config.nameTagType or 0
 config.currentPlayerId = config.currentPlayerId or nil
 config.ownerId = config.ownerId or nil
+if config.autoEnablePlayercamWhenOwnerInServer == nil then
+	config.autoEnablePlayercamWhenOwnerInServer = false
+end
 if config.followBestScraprunPlayer == nil then
 	config.followBestScraprunPlayer = false
 end
@@ -105,6 +108,8 @@ local ownerPlayer = nil
 config.ownerName = config.ownerName or "higuysimaugust"
 local didAutoAssignDefaultOwner = false
 local lastAutoAssignAttemptTime = -1
+local autoEnableServerKey = nil
+local autoEnableHandledForServer = false
 
 local viewpointMode = true
 local thirdPersonMode = false
@@ -396,6 +401,118 @@ local function checkForOwnerPresence()
 		ownerIsPresent = (ownerPlayer ~= nil)
 	end
 	return ownerIsPresent
+end
+
+function Axis.checkOwnerAutoEnable()
+	if not config.autoEnablePlayercamWhenOwnerInServer then
+		return
+	end
+
+	local frame = getGameData()
+	if not frame then
+		return
+	end
+
+	local localPlayer = nil
+	if frame.getLocalPlayer then
+		local ok, result = pcall(function()
+			return frame:getLocalPlayer()
+		end)
+		if ok then
+			localPlayer = result
+		end
+	end
+	if not localPlayer and frame.players then
+		for i = 1, #frame.players do
+			local player = frame.players[i]
+			if player and player.isLocalPlayer then
+				localPlayer = player
+				break
+			end
+		end
+	end
+	if not localPlayer and frame.spectators then
+		for i = 1, #frame.spectators do
+			local spectator = frame.spectators[i]
+			if spectator and spectator.isLocalPlayer then
+				localPlayer = spectator
+				break
+			end
+		end
+	end
+	if not localPlayer or not localPlayer.playerId then
+		return
+	end
+
+	local ok, serverName = pcall(Network.getCurrentServer)
+	if not ok or type(serverName) ~= "string" or serverName == "" or string.lower(serverName) == "unknown" then
+		return
+	end
+
+	local serverKey = serverName .. ":" .. tostring(localPlayer.playerId)
+	if serverKey ~= autoEnableServerKey then
+		autoEnableServerKey = serverKey
+		autoEnableHandledForServer = false
+	end
+	if autoEnableHandledForServer then
+		return
+	end
+
+	local owner = nil
+	local ownerName = string.lower(config.ownerName or "")
+	if ownerName ~= "" and frame.players then
+		for i = 1, #frame.players do
+			local playerInfo = frame.players[i]
+			local player = playerInfo
+			if playerInfo and playerInfo.playerId and frame.getPlayerById then
+				local playerOk, result = pcall(function()
+					return frame:getPlayerById(playerInfo.playerId)
+				end)
+				if playerOk and result then
+					player = result
+				end
+			end
+			if player and player.playerName and string.lower(player.playerName) == ownerName then
+				owner = player
+				break
+			end
+		end
+	end
+	if not owner and config.ownerId and frame.getPlayerById then
+		local ownerOk, result = pcall(function()
+			return frame:getPlayerById(config.ownerId)
+		end)
+		if ownerOk then
+			owner = result
+		end
+	end
+	if not owner or not owner.playerId then
+		return
+	end
+
+	autoEnableHandledForServer = true
+	local ownerTarget = { id = owner.playerId }
+	local sessions = getAllGameData()
+	for i = 1, #sessions do
+		if sessions[i] == frame then
+			ownerTarget.sessionIndex = i
+			break
+		end
+	end
+	config.ownerId = owner.playerId
+	config.ownerTarget = ownerTarget
+	config.currentPlayerId = owner.playerId
+	activePlayerId = owner.playerId
+	activePlayerTarget = ownerTarget
+	selectedPlayerTarget = ownerTarget
+	if saveConfig then
+		saveConfig()
+	end
+
+	if not Axis.isEnabled then
+		Axis.isEnabled = true
+		Axis.onLoad()
+	end
 end
 
 local function findAnyPlayer()
@@ -2217,6 +2334,23 @@ local function drawSettingsTab()
 
 	Gui.sameLine()
 	Gui.textDisabled("(sec)")
+
+	Gui.newLine()
+
+	if Gui.collapsingHeader("Playercam owner") then
+		local newAutoEnable = Gui.checkbox(
+			"Auto enable playercam when owner is in server",
+			config.autoEnablePlayercamWhenOwnerInServer
+		)
+		if newAutoEnable ~= config.autoEnablePlayercamWhenOwnerInServer then
+			config.autoEnablePlayercamWhenOwnerInServer = newAutoEnable
+			changed = true
+		end
+
+		local ownerDisplayName = config.ownerName ~= "" and config.ownerName or "Not set"
+		Gui.text("Owner: " .. ownerDisplayName)
+		Gui.textDisabled("Change the owner in Settings -> Owner (not Playercam settings).")
+	end
 
 	Gui.newLine()
 

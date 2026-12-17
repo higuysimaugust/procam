@@ -1,4 +1,5 @@
 -- WHo likes math anyway
+-- psst math may or may have not been taken from smart websites and smart pathplanner
 
 local Path = {}
 local Inputs = require("../More/inputs")
@@ -22,6 +23,7 @@ Path.loopPlayback = config.pathLoopPlayback ~= nil and config.pathLoopPlayback o
 Path.syncWithReplays = config.pathSyncWithReplays ~= nil and config.pathSyncWithReplays or false
 Path.addReplayDelay = config.pathAddReplayDelay ~= nil and config.pathAddReplayDelay or false
 Path.replayDelaySeconds = config.pathReplayDelaySeconds or 1.0
+Path.drawPath = config.pathDrawPath ~= nil and config.pathDrawPath or false
 Path.defaultDuration = 2.0
 Path.endPadding = 0.25
 Path.cache = {
@@ -318,6 +320,7 @@ local function savePathConfig()
 	config.pathSyncWithReplays = Path.syncWithReplays
 	config.pathAddReplayDelay = Path.addReplayDelay
 	config.pathReplayDelaySeconds = Path.replayDelaySeconds
+	config.pathDrawPath = Path.drawPath
 	config.pathKeyframes = {}
 	for _, keyframe in ipairs(Path.keyframes) do
 		table.insert(config.pathKeyframes, {
@@ -549,6 +552,59 @@ function Path.evaluateAtTime(targetTime)
 	return finalPos, finalRot, finalFov, finalRotEuler
 end
 
+local function drawKeyframeHexagon(position)
+	local radius = 30
+	local previousPoint = nil
+	for i = 0, 6 do
+		local angle = (i % 6) * math.pi / 3
+		local point = position + Vec3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+		if previousPoint then
+			WorldDraw.drawLine(previousPoint, point, 1, 0.65, 0.1, 3, 0.15)
+		end
+		previousPoint = point
+	end
+end
+
+function Path.drawPreview()
+	if not Path.drawPath or Path.isPlaying then
+		return
+	end
+	if not WorldDraw or not WorldDraw.drawLine then
+		return
+	end
+
+	local count = #Path.keyframes
+	if count == 0 then
+		return
+	end
+
+	for _, keyframe in ipairs(Path.keyframes) do
+		drawKeyframeHexagon(keyframe.position)
+	end
+	if count < 2 then
+		return
+	end
+
+	local segmentCount = Path.loopPlayback and count or (count - 1)
+	local elapsed = 0
+	local samplesPerSegment = 16
+	for i = 1, segmentCount do
+		local duration = Path.keyframes[i].duration or Path.defaultDuration
+		if duration <= 0 then
+			duration = Path.defaultDuration
+		end
+
+		local previousPosition = Path.evaluateAtTime(elapsed)
+		for sample = 1, samplesPerSegment do
+			local sampleTime = elapsed + duration * (sample / samplesPerSegment)
+			local position = Path.evaluateAtTime(sampleTime)
+			WorldDraw.drawLine(previousPosition, position, 0.2, 0.8, 1, 2, 0.15)
+			previousPosition = position
+		end
+		elapsed = elapsed + duration
+	end
+end
+
 function Path.applyStateAtTime(targetTime)
 	local pos, rot, fov, rotEuler = Path.evaluateAtTime(targetTime)
 	camera.position = pos
@@ -630,6 +686,12 @@ function Path.onGui(isFreecam)
 	})
 
 	Gui.separatorText("Settings")
+	local drawPath = Gui.checkbox("Draw Path", Path.drawPath)
+	if drawPath ~= Path.drawPath then
+		Path.drawPath = drawPath
+		savePathConfig()
+	end
+
 	local loopPlayback = Gui.checkbox("Loop Playback", Path.loopPlayback)
 	if loopPlayback ~= Path.loopPlayback then
 		Path.stop()
