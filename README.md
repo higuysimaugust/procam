@@ -20,10 +20,11 @@ It is *the* script to use all the time. Everything is perfected for any use-case
   - Completely re-organized for fast and effective use
   - Screenshots (+ keybind)
   - Teleport to new locations and set default spawn
-### Handcam
-__Rework of Pub's DriftVision with new features!__
+### Playercam
   - First person, third person, handheld, floating, ball mode, manual orbit, grab camera, extend/retract, owner system, throw, slingshot, etc!
+  - Follow yourself from spectator to in-game!
   - Scraprun mode: follow the furthest runner in scraprun!
+  - Rework of Pub's driftvision with new features!
 ### Settings
   - Completely re-organized and perfected
   - Collisions, Z-Drift Ball Outline, Customization, owner system, and more additions
@@ -31,10 +32,6 @@ __Rework of Pub's DriftVision with new features!__
   - See all Players and Spectators in one place
   - Teleport to any player or spectator
   - Start following anyone first-person
-### Path
-  - Create keyframes, customize them in detail, and play them cinematically!
-  - Easy to use and understand GUI
-  - Built from the ground-up, uses very complicated smoothing math 
 ### Replays
   - Manage several replays at once
   - Load, set times, unload, play, restart, and record easily!
