@@ -43,7 +43,7 @@ local Inputs = {
 	rotSpeed = 180,
 	fovRotSpeedMultiplier = 2,
 
-	maxMoveSpeed = 25000,
+	maxMoveSpeed = 300000,
 	minMoveSpeed = 200,
 	speedAdjustmentRate = 1,
 	lookSmoothness = 0,
